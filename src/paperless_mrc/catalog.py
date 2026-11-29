@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-REVISION = 3  # erhöhen, sobald eine Option hinzukommt (since der neuen Option = REVISION)
+REVISION = 4  # erhöhen, sobald eine Option hinzukommt (since der neuen Option = REVISION)
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,7 @@ OCR = ("Text recognition", "Texterkennung")
 BLANK = ("Blank pages", "Leere Seiten")
 ORIGINAL = ("Keep the original until checked", "Original bis zur Prüfung aufbewahren")
 NOTE = ("Note on the document", "Notiz am Dokument")
+BACKLOG = ("Existing documents", "Vorhandene Dokumente")
 API = ("Paperless API", "Paperless-API")
 NEEDS_API = ("MRC_NOTE", "MRC_KEEP_ORIGINAL")  # Optionen, die das API-Token brauchen
 OTHER = ("Other", "Sonstiges")
@@ -113,6 +114,15 @@ OPTIONS: list[Option] = [
                  "delete the original.",
                  "In Paperless unter „Mein Profil“ → API-Token erzeugen. Nötig für die Notiz und zum Anhängen und "
                  "Löschen des Originals.")),
+    Option("MRC_BACKLOG", "basic", "bool", "false", group=BACKLOG, since=4,
+           title=("Compress existing documents by tag", "Vorhandene Dokumente per Tag komprimieren"),
+           help=("Documents you tag “MRC: compress” (German: “MRC: komprimieren”) in Paperless are compressed "
+                 "like a new upload; ID, tags and all other details stay. A timer checks every 15 minutes and "
+                 "removes the tag afterwards. With “Keep the original”, the original is kept as a version.",
+                 "Dokumente, denen du in Paperless das Tag „MRC: komprimieren“ (bei Englisch „MRC: compress“) "
+                 "gibst, werden wie ein neuer Upload komprimiert; ID, Tags und alle anderen Angaben bleiben. Ein "
+                 "Timer prüft alle 15 Minuten und entfernt das Tag danach. Mit „Original aufbewahren“ bleibt das "
+                 "Original als Version erhalten.")),
     # ---------------------------------------------------------------- Details (nur auf Wunsch)
     Option("MRC_SHARPEN", "advanced", "int", "150", group=QUALITY,
            title=("Sharpening (%)", "Nachschärfen (%)"),
@@ -237,6 +247,13 @@ OPTIONS: list[Option] = [
            help=("Then every document gets a note with the reason, e.g. “no scanned pages” for digital PDFs.",
                  "Dann bekommt jedes Dokument eine Notiz mit dem Grund, z. B. „keine gescannten Seiten“ bei "
                  "digitalen PDFs.")),
+    Option("MRC_BACKLOG_TAG", "advanced", "text", "", requires="MRC_BACKLOG", group=BACKLOG, since=4,
+           title=("Tag that marks documents to compress", "Tag für zu komprimierende Dokumente"),
+           help=("Empty = “MRC: compress” or “MRC: komprimieren” (whichever exists; a new one follows the language "
+                 "of the field “Original (MRC)”). The tag is created if missing and never assigned automatically.",
+                 "Leer = „MRC: komprimieren“ oder „MRC: compress“ (je nachdem, welches es gibt; ein neues folgt "
+                 "der Sprache des Felds „Original (MRC)“). Fehlt es, wird es angelegt; es wird nie automatisch "
+                 "zugewiesen.")),
     Option("MRC_API_URL", "advanced", "text", "", requires=NEEDS_API, group=API,
            title=("Paperless API address", "Adresse der Paperless-API"),
            help=("Empty = http://localhost:<PAPERLESS_PORT or 8000>. Only needed if Paperless runs elsewhere or "

@@ -160,6 +160,40 @@ Good to know:
 - If the original cannot be put aside, the file is not compressed at all – an original is never lost. If attaching it
   fails (e.g. the token is missing), it stays in `/opt/paperless-mrc/originals` and the timer attaches it later.
 
+## Optional: compress existing documents
+
+paperless-mrc only sees new uploads. Documents that were in Paperless before can be compressed later by tag:
+
+1. Switch it on in the installer (*Compress existing documents by tag*: yes) or set `MRC_BACKLOG=true` and run the
+   installer again. A timer (`paperless-mrc-backlog`) then runs every 15 minutes; its first run creates the tag
+   **MRC: compress** (**MRC: komprimieren** if the field *Original (MRC)* is labelled in German).
+2. Give documents this tag, one by one or many at once with bulk edit. Tagging all documents is fine: digital PDFs and
+   photos stay as they are.
+3. The next run processes each document like a new upload, with the same settings and checks. Only the file is
+   replaced; ID, title, tags, ASN, notes, custom fields, permissions, share links and history stay. Content, thumbnail
+   and search index are renewed, and an old archive file is removed (otherwise the preview would keep showing the old
+   version). Then the tag is removed.
+4. With [keeping the original](#optional-keep-the-original-until-you-have-checked-it) switched on, the original is
+   attached as the version *Original* and the field *Original (MRC)* is set to *Delete after 30 days*, as for new
+   documents. With the note switched on, the document gets a note.
+
+To start a run right away: `systemctl start paperless-mrc-backlog`; to follow it:
+`journalctl -u paperless-mrc-backlog -f`.
+
+Good to know:
+- Paperless itself never replaces the file of a document (rotating etc. adds a version, and the first version cannot be
+  deleted). paperless-mrc therefore replaces the stored file directly and updates checksum and page count in the
+  database: under Paperless' file lock, and only if the file is still unchanged. Content, thumbnail and index are
+  renewed by Paperless' own function (the one behind *Reprocess*). **Make a backup first.** Afterwards
+  `python manage.py document_sanity_checker` should report no errors.
+- Documents with further versions (e.g. rotated in Paperless) stay unchanged: Paperless shows the newest version, and
+  the attached original would displace it.
+- Content you edited by hand is replaced by the text of the compressed file, as with *Reprocess*.
+- One document is processed at a time at lower priority (`Nice=10`), alongside Paperless. Expect several seconds per
+  page on a small server.
+- With *keep the original* switched on, nothing is changed without an API token (the original could not be attached).
+- **Switch off:** answer *no* in the installer (or set `MRC_BACKLOG=false`): the timer is stopped, the tag stays.
+
 ## Configuration
 
 Without any configuration the defaults apply; they were chosen for the best readability of the result. paperless-mrc
@@ -226,6 +260,9 @@ number) is replaced by the default and reported in the log.
 | `MRC_API_TOKEN` | – | | Paperless API token (from *My Profile*), needed for the note and to attach and delete versions |
 | `MRC_API_URL` | `http://localhost:8000` | | Address of the Paperless API from inside the container (port from `PAPERLESS_PORT`) |
 | `MRC_ORIGINALS_DIR` | `/opt/paperless-mrc/originals` | | Where originals wait until they are attached |
+| **Existing documents (optional)** | | | |
+| `MRC_BACKLOG` | `false` | | Compress documents tagged *MRC: compress* (see above) |
+| `MRC_BACKLOG_TAG` | – | | Name of that tag; empty = *MRC: compress* or *MRC: komprimieren* |
 
 Deliberately **not** configurable: digitally signed PDFs stay unchanged (the signature would become invalid), and the
 original is only replaced if the result passed verification and is smaller.
@@ -253,7 +290,8 @@ paperless-mrc-result: {"version": 1, "file": "scan.pdf", "status": "compressed",
 - **Duplicate detection:** Paperless compares the checksum of an incoming file with the stored one. Since the stored
   file is the compressed one, uploading the identical original again is no longer recognized as a duplicate (it is
   while the original is kept as a version).
-- **"Reprocess"** in Paperless does not run paperless-mrc again (the file is already compressed).
+- **"Reprocess"** in Paperless does not run paperless-mrc again (the file is already compressed). For documents from
+  before the installation, use the [tag](#optional-compress-existing-documents).
 - Annotations (comments, highlights) on scanned pages are burned into the image and can no longer be edited.
 - Pages with an existing text layer are not rotated or straightened, because the text layer would no longer match.
 

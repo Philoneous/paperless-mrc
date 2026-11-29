@@ -60,6 +60,8 @@ TEXTS = {
                                    "nichts zu komprimieren ({photos} Foto(s), {blank} leer)"),
     "reason_not_smaller": ("the result would not have been smaller", "das Ergebnis wäre nicht kleiner gewesen"),
     "reason_original_version": ("original attached by paperless-mrc", "von paperless-mrc angehängtes Original"),
+    "reason_has_versions": ("has further versions (Paperless shows the newest one)",
+                            "hat weitere Versionen (Paperless zeigt die neueste an)"),
 }
 
 

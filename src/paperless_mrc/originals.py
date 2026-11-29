@@ -353,8 +353,8 @@ def cleanup(api: Api) -> dict:
             if meta.get("orphan"):
                 continue  # schon gemeldet; die Datei bleibt für den Nutzer liegen
             # Nicht angehängt (z. B. Token fehlte oder Paperless war nicht erreichbar): Dokument über die
-            # Aufgabe suchen und nachholen
-            doc_id, failed = document_of_task(api, task_id)
+            # Aufgabe suchen und nachholen; beim Nachkomprimieren (backlog.py) steht es schon in der Ablage
+            doc_id, failed = (meta["document"], False) if meta.get("document") else document_of_task(api, task_id)
             if doc_id is not None:
                 attach(api, task_id, doc_id)
                 counts["attached"] += 1
