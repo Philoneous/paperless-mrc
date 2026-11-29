@@ -282,6 +282,8 @@ def requirements(option: Option) -> tuple[str, ...]:
         return ()
     return (option.requires,) if isinstance(option.requires, str) else tuple(option.requires)
 
-# Gelesen, aber keine Einstellung für den Assistenten (von Paperless gesetzt bzw. intern)
+# Gelesen, aber keine Einstellung für den Assistenten (von Paperless gesetzt, intern bzw. nur für die Mac-App:
+# MRC_FORCE würde auf dem Server jede digitale PDF rastern)
 NOT_SETTINGS = {"DOCUMENT_ID", "DOCUMENT_WORKING_PATH", "TASK_ID", "PAPERLESS_TASK_WORKERS", "PAPERLESS_PORT",
-                "PAPERLESS_THREADS_PER_WORKER", "MRC_PAPERLESS_CONF", "MRC_ORIGINALS_DIR", "MRC_NOTES_DIR"}
+                "PAPERLESS_THREADS_PER_WORKER", "MRC_PAPERLESS_CONF", "MRC_ORIGINALS_DIR", "MRC_NOTES_DIR",
+                "MRC_FORCE"}

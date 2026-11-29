@@ -82,6 +82,7 @@ MESSAGES = {
     "detail_photos": ("{n} photo(s) unchanged", "{n} Foto(s) unverändert"),
     "detail_vectors": ("{n} vectorised rasterised", "{n} vektorisierte gerastert"),
     "detail_digital": ("{n} digital unchanged", "{n} digitale unverändert"),
+    "detail_forced": ("{n} rendered as scans (MRC_FORCE)", "{n} als Scan gerendert (MRC_FORCE)"),
     "source_kept": ("kept", "übernommen"),
     "source_ocr": ("via Tesseract", "per Tesseract"),
     "source_mixed": ("mixed", "gemischt"),
@@ -293,6 +294,7 @@ class Settings:
     vector_pages: bool = True  # in Vektorgrafik umgewandelte Scans rastern und komprimieren
     vector_min_items: int = 1000  # ab so vielen Vektorelementen (ohne Bild und Text) gilt eine Seite als solcher Scan
     vector_dpi: int = 300  # Rasterauflösung für diese Seiten
+    force: bool = False  # alle übrigen Seiten rendern und wie Scans behandeln (für die Mac-App gedacht)
     mixed_pdfs: bool = True  # PDFs mit nicht gescannten Seiten bearbeiten (diese Seiten bleiben unverändert)
     keep_text_layer: bool = True  # vorhandene Textebene übernehmen statt neu erkennen
     rotate_check: bool = True  # unsichere Drehung per Texterkennung in beiden Lagen entscheiden
@@ -336,6 +338,7 @@ class Settings:
             vector_pages=_env_bool("MRC_VECTOR_PAGES", True),
             vector_min_items=_env_num("MRC_VECTOR_MIN_ITEMS", 1000, int),
             vector_dpi=_env_num("MRC_VECTOR_DPI", 300, int),
+            force=_env_bool("MRC_FORCE", False),
             mixed_pdfs=_env_bool("MRC_MIXED_PDFS", True),
             keep_text_layer=_env_bool("MRC_KEEP_TEXT_LAYER", True),
             rotate_check=_env_bool("MRC_ROTATE_CHECK", True),
@@ -416,6 +419,22 @@ def is_vector_page(page: pymupdf.Page, min_items: int) -> bool:
     if any(span["type"] != 3 and span.get("opacity", 1) != 0 for span in page.get_texttrace()):
         return False
     return sum(len(path["items"]) for path in page.get_cdrawings()) >= min_items
+
+
+def force_dpi(page: pymupdf.Page, limit: int) -> float:
+    """Auflösung, mit der MRC_FORCE eine Seite rendert. Besteht sie nur aus Bildern (zusammengesetzter Scan, z. B. vom
+    Kopierer in Ebenen zerlegt oder von einem Druckertreiber in Streifen), die höchste Auflösung der Bilder ab 1 % der
+    Seitenfläche – kleine Logos und Stempel zählen nicht –, höchstens limit. Mit sichtbarem Text oder Vektorgrafik
+    limit (MRC_VECTOR_DPI), damit Schrift scharf bleibt."""
+    visible_text = any(span["type"] != 3 and span.get("opacity", 1) != 0 for span in page.get_texttrace())
+    if visible_text or page.get_cdrawings():
+        return limit
+    dpis = []
+    for info in page.get_image_info():
+        box = pymupdf.Rect(info["bbox"]) & page.rect
+        if box.get_area() >= 0.01 * page.rect.get_area():
+            dpis.append(72 * max(info["width"] / box.width, info["height"] / box.height))
+    return min(max(dpis), limit) if dpis else limit
 
 
 def ink_contrast(page: pymupdf.Page) -> np.ndarray:
@@ -686,7 +705,7 @@ def replace_page_content(pdf: pikepdf.Pdf, page: pikepdf.Page, new: pikepdf.Page
 
 
 def build(src: Path, encode: list[int], blank: list[int], settings: Settings, work: Path,
-          vectors: set[int] = frozenset(), doubtful: set[int] = frozenset()
+          vectors: set[int] = frozenset(), doubtful: set[int] = frozenset(), forced: dict[int, float] | None = None
           ) -> tuple[Path | None, list[tuple[bool, bool, dict]]]:
     """Kodiert die Scan-Seiten neu und setzt sie an ihrer Stelle in die Originaldatei ein.
     Alle anderen Seiten, Lesezeichen und Metadaten bleiben, wie sie sind; leere Seiten entfallen."""
@@ -700,8 +719,10 @@ def build(src: Path, encode: list[int], blank: list[int], settings: Settings, wo
             single.save(page_dir / "in.pdf")
             page_dirs.append(page_dir)
 
-        args = [(d / "in.pdf", d, settings, t("page", n=index + 1), settings.vector_dpi if index in vectors else None,
-                 index in doubtful) for d, index in zip(page_dirs, encode)]
+        forced = forced or {}
+        args = [(d / "in.pdf", d, settings, t("page", n=index + 1),
+                 settings.vector_dpi if index in vectors else forced.get(index), index in doubtful)
+                for d, index in zip(page_dirs, encode)]
         encoded = pmap(encode_page, args, settings.jobs)
         results = [(path is not None, had_text, info) for path, had_text, info in encoded]
         if not any(coded for coded, _, _ in results):
@@ -787,7 +808,9 @@ def process(path: Path, settings: Settings) -> None:
         scans = [i for i, page in enumerate(doc) if is_scan_page(page)]
         vectors = [i for i, page in enumerate(doc) if settings.vector_pages and i not in scans
                    and is_vector_page(page, settings.vector_min_items)]
-    candidates = sorted(scans + vectors)
+        forced = {i: force_dpi(page, settings.vector_dpi) for i, page in enumerate(doc)
+                  if settings.force and i not in scans and i not in vectors}
+    candidates = sorted(scans + vectors + list(forced))
     if not candidates:
         log(t("no_scanned_pages", name=path.name))
         finish("unchanged", "no_scanned_pages")
@@ -807,7 +830,7 @@ def process(path: Path, settings: Settings) -> None:
             if faint_ink < settings.blank_ink_percent and paper >= settings.blank_paper_percent:  # leeres Papier
                 if settings.remove_blank:
                     blank.append(i)
-            elif settings.skip_photos and i in scans:
+            elif settings.skip_photos and i not in vectors:  # Scans und erzwungene Seiten
                 if little_ink:  # kaum Kontraste, aber kein leeres Papier (z. B. Foto einer Wand, blasser Beleg)
                     photos.append(i)
                 elif paper < settings.photo_paper_percent:
@@ -824,7 +847,7 @@ def process(path: Path, settings: Settings) -> None:
 
     with tempfile.TemporaryDirectory(prefix="paperless-mrc-") as tmp:
         work = Path(tmp)
-        out, results = build(path, encode, blank, settings, work, set(vectors), doubtful)
+        out, results = build(path, encode, blank, settings, work, set(vectors), doubtful, forced)
         clock.lap(t("lap_encode", n=len(encode), jobs=settings.jobs))
         photos += [i for i, (coded, _, _) in zip(encode, results) if not coded]
         if out is None:
@@ -860,6 +883,7 @@ def process(path: Path, settings: Settings) -> None:
     details = [t("detail_blank", n=len(blank)) if blank else "",
                t("detail_photos", n=len(photos)) if photos else "",
                t("detail_vectors", n=vectorised) if vectors else "",
+               t("detail_forced", n=len([i for i in forced if i in coded])) if forced else "",
                t("detail_digital", n=others) if others else ""]
     if settings.timing:
         log(t("time", label=path.name, clock=clock))
