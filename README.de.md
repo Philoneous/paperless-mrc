@@ -166,6 +166,43 @@ Gut zu wissen:
   Scheitert das Anhängen (z. B. weil das Token fehlt), bleibt es in `/opt/paperless-mrc/originals`, und der Timer hängt
   es später an.
 
+## Optional: vorhandene Dokumente nachträglich komprimieren
+
+paperless-mrc sieht nur neue Uploads. Dokumente, die schon vorher in Paperless lagen, lassen sich per Tag nachträglich
+komprimieren:
+
+1. Im Installer einschalten (*Vorhandene Dokumente per Tag komprimieren*: ja) oder `MRC_BACKLOG=true` setzen und den
+   Installer erneut ausführen. Dann läuft alle 15 Minuten ein Timer (`paperless-mrc-backlog`); beim ersten Lauf legt er
+   das Tag **MRC: komprimieren** an (**MRC: compress**, wenn das Feld *Original (MRC)* englisch beschriftet ist).
+2. Dokumenten dieses Tag geben, einzeln oder per Massenbearbeitung. Alle Dokumente zu markieren ist kein Problem:
+   Digitale PDFs und Fotos bleiben, wie sie sind.
+3. Der nächste Lauf verarbeitet jedes Dokument wie einen neuen Upload, mit denselben Einstellungen und Prüfungen.
+   Ersetzt wird nur die Datei; ID, Titel, Tags, ASN, Notizen, Felder, Rechte, Freigabelinks und Verlauf bleiben. Inhalt,
+   Vorschaubild und Suchindex werden erneuert, eine alte Archivdatei wird entfernt (sonst zeigte die Vorschau weiter
+   die alte Fassung). Danach wird das Tag entfernt.
+4. Ist das [Aufbewahren des Originals](#optional-original-bis-zur-prüfung-aufbewahren) eingeschaltet, wird das
+   Original als Version *Original* angehängt und das Feld *Original (MRC)* auf *Löschen nach 30 Tagen* gesetzt, wie bei
+   neuen Dokumenten. Mit eingeschalteter Notiz bekommt das Dokument eine Notiz.
+
+Einen Lauf sofort starten: `systemctl start paperless-mrc-backlog`; mitlesen:
+`journalctl -u paperless-mrc-backlog -f`.
+
+Gut zu wissen:
+- Paperless ersetzt die Datei eines Dokuments nie selbst (Drehen usw. legt eine Version an, und die erste Version ist
+  nicht löschbar). paperless-mrc ersetzt die gespeicherte Datei deshalb direkt und trägt Prüfsumme und Seitenzahl in
+  der Datenbank nach: unter Paperless' Dateisperre und nur, wenn die Datei noch unverändert ist. Inhalt, Vorschaubild
+  und Index erneuert Paperless' eigene Funktion (die hinter *Erneut verarbeiten*). **Vorher eine Sicherung machen.**
+  Danach sollte `python manage.py document_sanity_checker` keine Fehler melden.
+- Dokumente mit weiteren Versionen (z. B. in Paperless gedreht) bleiben unverändert: Paperless zeigt die neueste
+  Version an, und das angehängte Original würde sie verdrängen.
+- Von Hand bearbeiteter Inhalt wird durch den Text der komprimierten Datei ersetzt, wie bei *Erneut verarbeiten*.
+- Es wird ein Dokument nach dem anderen verarbeitet, mit niedrigerer Priorität (`Nice=10`) neben Paperless. Auf einem
+  kleinen Server dauert eine Seite einige Sekunden.
+- Ist *Original aufbewahren* eingeschaltet, ändert der Lauf ohne API-Token nichts (das Original ließe sich nicht
+  anhängen).
+- **Ausschalten:** im Installer mit *nein* antworten (oder `MRC_BACKLOG=false` setzen): Der Timer wird gestoppt, das Tag
+  bleibt.
+
 ## Einstellungen
 
 Ohne Einstellungen gelten die Standardwerte; sie sind auf die beste Lesbarkeit des Ergebnisses ausgelegt. paperless-mrc
@@ -232,6 +269,9 @@ ungültiger Wert (keine Zahl) wird durch den Standard ersetzt und im Log gemelde
 | `MRC_API_TOKEN` | – | | API-Token von Paperless (aus *Mein Profil*), nötig für die Notiz sowie zum Anhängen und Löschen von Versionen |
 | `MRC_API_URL` | `http://localhost:8000` | | Adresse der Paperless-API aus dem Container (Port aus `PAPERLESS_PORT`) |
 | `MRC_ORIGINALS_DIR` | `/opt/paperless-mrc/originals` | | Hier warten Originale, bis sie angehängt sind |
+| **Vorhandene Dokumente (optional)** | | | |
+| `MRC_BACKLOG` | `false` | | Dokumente mit Tag *MRC: komprimieren* nachträglich komprimieren (siehe oben) |
+| `MRC_BACKLOG_TAG` | – | | Name dieses Tags; leer = *MRC: komprimieren* oder *MRC: compress* |
 
 Bewusst **nicht** einstellbar: Digital signierte PDFs bleiben unverändert (die Signatur würde sonst ungültig), und das
 Original wird nur ersetzt, wenn das Ergebnis die Prüfung bestanden hat und kleiner ist.
@@ -260,7 +300,8 @@ paperless-mrc-result: {"version": 1, "file": "scan.pdf", "status": "compressed",
 - **Duplikaterkennung:** Paperless vergleicht die Prüfsumme einer eingehenden Datei mit der gespeicherten. Da die
   komprimierte Fassung gespeichert ist, erkennt Paperless ein erneut hochgeladenes, identisches Original nicht mehr als
   Duplikat (solange das Original als Version aufbewahrt wird, schon).
-- **„Erneut verarbeiten“** in Paperless führt paperless-mrc nicht erneut aus (die Datei ist bereits komprimiert).
+- **„Erneut verarbeiten“** in Paperless führt paperless-mrc nicht erneut aus (die Datei ist bereits komprimiert). Für
+  Dokumente aus der Zeit vor der Installation gibt es das [Tag](#optional-vorhandene-dokumente-nachträglich-komprimieren).
 - Anmerkungen (Kommentare, Markierungen) auf gescannten Seiten werden ins Bild eingebrannt und sind danach nicht mehr
   bearbeitbar.
 - Seiten mit vorhandener Textebene werden nicht gedreht oder begradigt, weil die Textebene sonst nicht mehr passt.

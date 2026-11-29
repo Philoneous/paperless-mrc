@@ -36,6 +36,7 @@ def basic_answers(**overrides):
         answers.append(overrides.get("MRC_KEEP_ORIGINAL_DAYS", ""))
         if not note_on:
             answers.append(overrides.get("MRC_API_TOKEN", ""))
+    answers.append(overrides.get("MRC_BACKLOG", ""))
     return answers
 
 
@@ -97,7 +98,7 @@ def test_bestehend_uebernehmen_ohne_neue_optionen(tmp_path):
 def test_bestehend_ohne_setup_json_gilt_als_revision_1(tmp_path):
     # Installationen vor dem Assistenten werden nicht mit allen Fragen überrollt: nur Optionen ab Revision 2
     conf, out, _ = run(tmp_path, ["y"] + [""] * 8, conf_text="PAPERLESS_PRE_CONSUME_SCRIPT=/opt/x\n")
-    assert "5 new option(s)" in out  # alle Optionen ab Revision 2
+    assert f"{sum(o.since > 1 for o in catalog.OPTIONS)} new option(s)" in out  # alle Optionen ab Revision 2
     assert "OCR languages" not in out
     assert "Paperless API token" in out  # neue Funktion braucht das noch fehlende Token
 

@@ -186,8 +186,54 @@ UNIT
   fi
 fi
 
+# ---- Optional: compress existing documents by tag (MRC_BACKLOG) ------------------------------
+backlog=false
+if is_true "$(conf_value MRC_BACKLOG)"; then
+  backlog=true
+  [[ -x "$PAPERLESS_DIR/.venv/bin/python" ]] \
+    || warn "$(say "$PAPERLESS_DIR/.venv/bin/python not found – compressing existing documents will not work" \
+                   "$PAPERLESS_DIR/.venv/bin/python fehlt – Nachkomprimieren funktioniert so nicht")"
+  cat > /etc/systemd/system/paperless-mrc-backlog.service <<UNIT
+[Unit]
+Description=paperless-mrc: compress existing documents tagged in Paperless
+After=network-online.target paperless-webserver.service
+
+[Service]
+Type=oneshot
+User=$run_user
+Nice=10
+Environment=MRC_PAPERLESS_CONF=$CONF
+ExecStart=$INSTALL_DIR/venv/bin/paperless-mrc-backlog
+UNIT
+  cat > /etc/systemd/system/paperless-mrc-backlog.timer <<'UNIT'
+[Unit]
+Description=paperless-mrc: look for tagged documents every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now paperless-mrc-backlog.timer >/dev/null
+  ok "$(say "Existing documents tagged “MRC: compress” are compressed (timer every 15 minutes)" \
+            "Vorhandene Dokumente mit Tag „MRC: komprimieren“ werden komprimiert (Timer alle 15 Minuten)")"
+  if [[ "$run_user" != root ]] && ! runuser -u "$run_user" -- test -r "$CONF"; then
+    warn "$(say "$run_user cannot read $CONF – compressing existing documents will not work" \
+                "$run_user kann $CONF nicht lesen – Nachkomprimieren funktioniert so nicht")"
+  fi
+elif [[ -f /etc/systemd/system/paperless-mrc-backlog.timer ]]; then
+  systemctl disable --now paperless-mrc-backlog.timer >/dev/null 2>&1 || true
+  ok "$(say "Compressing existing documents switched off (timer stopped)" \
+            "Nachkomprimieren ausgeschaltet (Timer gestoppt)")"
+fi
+
 # ---- Restart services ------------------------------------------------------------------
 msg "$(say "Restarting Paperless services" "Paperless-Dienste neu starten")"
 systemctl restart paperless-task-queue paperless-consumer
+# erst nach dem Neustart: ein Lauf legt das Tag an und verarbeitet schon markierte Dokumente
+$backlog && systemctl start --no-block paperless-mrc-backlog.service
 ok "$(say "Done. New scans are compressed from now on; messages in the Paperless log start with 'paperless-mrc:'" \
           "Fertig. Neue Scans werden ab jetzt komprimiert; Meldungen im Paperless-Log beginnen mit 'paperless-mrc:'")"
