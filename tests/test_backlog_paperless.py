@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Nachkomprimieren gegen ein echtes Paperless-ngx (Datenbankseite in_paperless.py, SQLite).
 
-Läuft nur mit MRC_TEST_PAPERLESS=<Paperless-Checkout mit .venv>, z. B. vor einem Paperless-Update:
+Läuft nur mit MRC_TEST_PAPERLESS=<Paperless-Checkout mit .venv> und einem Redis auf localhost:6379 (Paperless
+nutzt es auch außerhalb des Workers als Cache), z. B. vor einem Paperless-Update:
   git clone --depth 1 --branch v3.5.1 https://github.com/paperless-ngx/paperless-ngx /tmp/pngx
   (cd /tmp/pngx && uv sync --frozen --no-dev)        # ohne torch: --no-install-package torch
   MRC_TEST_PAPERLESS=/tmp/pngx uv run pytest tests/test_backlog_paperless.py
@@ -63,7 +64,8 @@ def django(script: str, *args: str) -> dict:
                            "import os, sys; sys.path.insert(0, os.getcwd());"
                            "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'paperless.settings');"
                            "import django; django.setup()\n" + script, *args],
-                          cwd=Path(PAPERLESS) / "src", capture_output=True, text=True, check=True)
+                          cwd=Path(PAPERLESS) / "src", capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr[-2000:]
     line = next(line for line in proc.stdout.splitlines() if line.startswith("RESULT "))
     return json.loads(line[len("RESULT "):])
 

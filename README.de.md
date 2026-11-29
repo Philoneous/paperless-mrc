@@ -259,6 +259,7 @@ ungültiger Wert (keine Zahl) wird durch den Standard ersetzt und im Log gemelde
 | `MRC_POPPLER_CHECK` | `true` | | Ergebnis zusätzlich mit Poppler (`pdftoppm`) darstellen und bei Fehlern verwerfen |
 | `MRC_LANGUAGE` | `en` | | Sprache der Log-Meldungen: `en` oder `de` |
 | `MRC_TIMING` | `false` | | Dauer jedes Schritts je Seite ins Log schreiben |
+| `MRC_FORCE` | `false` | | Jede Seite rendern und wie einen Scan behandeln, auch digitale Seiten und Scans, die die Erkennung nicht findet (z. B. vom Kopierer in Ebenen zerlegte PDFs oder von einem Druckertreiber in Streifen geschnittene Bilder). Übernommen wird das Ergebnis nur, wenn es kleiner ist. Für die Mac-App gedacht: Auf dem Server würde jede digitale PDF zum Bild, Links auf solchen Seiten gehen verloren |
 | **Notiz am Dokument** | | | |
 | `MRC_NOTE` | `true` | | Notiz anlegen, was an der Datei gemacht wurde (braucht `MRC_API_TOKEN`) |
 | `MRC_NOTE_UNCHANGED` | `false` | | Auch bei unverändert gelassenen Dokumenten eine Notiz mit dem Grund anlegen |

@@ -250,6 +250,7 @@ number) is replaced by the default and reported in the log.
 | `MRC_POPPLER_CHECK` | `true` | | Also render the result with Poppler (`pdftoppm`) and discard it on errors |
 | `MRC_LANGUAGE` | `en` | | Language of the log messages: `en` or `de` |
 | `MRC_TIMING` | `false` | | Log the time each step takes per page |
+| `MRC_FORCE` | `false` | | Render every page and treat it like a scan, also digital pages and scans the detection does not recognize (e.g. copier PDFs split into layers, or images cut into strips by a printer driver). The result is only used if it is smaller. Meant for the Mac app: on the server every digital PDF would be turned into an image, links on such pages are lost |
 | **Note on the document** | | | |
 | `MRC_NOTE` | `true` | | Add a note listing what was done to the file (needs `MRC_API_TOKEN`) |
 | `MRC_NOTE_UNCHANGED` | `false` | | Also add a note with the reason when a document is left unchanged |
