@@ -165,8 +165,9 @@ Good to know:
 paperless-mrc only sees new uploads. Documents that were in Paperless before can be compressed later by tag:
 
 1. Switch it on in the installer (*Compress existing documents by tag*: yes) or set `MRC_BACKLOG=true` and run the
-   installer again. A timer (`paperless-mrc-backlog`) then runs every 15 minutes; its first run creates the tag
-   **MRC: compress** (**MRC: komprimieren** if the field *Original (MRC)* is labelled in German).
+   installer again. A timer (`paperless-mrc-backlog`) then runs every 15 minutes; its first run creates the tags
+   **MRC: compress** and **MRC: force** (**MRC: komprimieren** and **MRC: erzwingen** if the field *Original (MRC)* is
+   labelled in German).
 2. Give documents this tag, one by one or many at once with bulk edit. Tagging all documents is fine: digital PDFs and
    photos stay as they are.
 3. The next run processes each document like a new upload, with the same settings and checks. Only the file is
@@ -176,6 +177,12 @@ paperless-mrc only sees new uploads. Documents that were in Paperless before can
 4. With [keeping the original](#optional-keep-the-original-until-you-have-checked-it) switched on, the original is
    attached as the version *Original* and the field *Original (MRC)* is set to *Delete after 30 days*, as for new
    documents. With the note switched on, the document gets a note.
+
+**MRC: force** instead of *MRC: compress* renders every page and treats it like a scan (`MRC_FORCE`), also digital pages
+and scans the detection does not recognize, e.g. copier PDFs split into layers that stay unchanged with *MRC: compress*
+("no scanned pages"). The result is only used if it is smaller. Meant for single documents: text on digital pages
+becomes an image with an OCR text layer, links on these pages are lost. A document with both tags is forced; both tags
+are removed.
 
 To start a run right away: `systemctl start paperless-mrc-backlog`; to follow it:
 `journalctl -u paperless-mrc-backlog -f`.
@@ -250,7 +257,7 @@ number) is replaced by the default and reported in the log.
 | `MRC_POPPLER_CHECK` | `true` | | Also render the result with Poppler (`pdftoppm`) and discard it on errors |
 | `MRC_LANGUAGE` | `en` | | Language of the log messages: `en` or `de` |
 | `MRC_TIMING` | `false` | | Log the time each step takes per page |
-| `MRC_FORCE` | `false` | | Render every page and treat it like a scan, also digital pages and scans the detection does not recognize (e.g. copier PDFs split into layers, or images cut into strips by a printer driver). The result is only used if it is smaller. Meant for the Mac app: on the server every digital PDF would be turned into an image, links on such pages are lost |
+| `MRC_FORCE` | `false` | | Render every page and treat it like a scan, also digital pages and scans the detection does not recognize (e.g. copier PDFs split into layers, or images cut into strips by a printer driver). The result is only used if it is smaller. Meant for the Mac app: on the server every digital PDF would be turned into an image, links on such pages are lost; there use the tag *MRC: force* for single documents |
 | **Note on the document** | | | |
 | `MRC_NOTE` | `true` | | Add a note listing what was done to the file (needs `MRC_API_TOKEN`) |
 | `MRC_NOTE_UNCHANGED` | `false` | | Also add a note with the reason when a document is left unchanged |
@@ -264,6 +271,7 @@ number) is replaced by the default and reported in the log.
 | **Existing documents (optional)** | | | |
 | `MRC_BACKLOG` | `false` | | Compress documents tagged *MRC: compress* (see above) |
 | `MRC_BACKLOG_TAG` | – | | Name of that tag; empty = *MRC: compress* or *MRC: komprimieren* |
+| `MRC_BACKLOG_FORCE_TAG` | – | | Name of the tag for compressing with `MRC_FORCE` (see above); empty = *MRC: force* or *MRC: erzwingen* |
 
 Deliberately **not** configurable: digitally signed PDFs stay unchanged (the signature would become invalid), and the
 original is only replaced if the result passed verification and is smaller.

@@ -20,6 +20,7 @@ from paperless_mrc import backlog, originals
 class FakeDb:
     """Attrappe von in_paperless.py: ein Dokument je Datei, replace kopiert die neue Datei an ihren Platz."""
     docs: list[dict]
+    force_docs: list[dict] = field(default_factory=list)  # mit Tag „MRC: force“
     calls: list[tuple] = field(default_factory=list)
     replace_answer: dict | None = None
     replace_error: Exception | None = None
@@ -27,14 +28,16 @@ class FakeDb:
     def __call__(self, command, **args):
         self.calls.append((command, args))
         if command == "list":
-            return {"tag": {"id": 9, "name": args["create"]}, "documents": self.docs}
+            force = args["create"] in backlog.FORCE_TAGS
+            return {"tag": {"id": 10 if force else 9, "name": args["create"]},
+                    "documents": self.force_docs if force else self.docs}
         if command == "untag":
             return {"ok": True}
         if self.replace_error:
             raise self.replace_error
         if self.replace_answer:
             return self.replace_answer
-        doc = next(d for d in self.docs if d["id"] == args["id"])
+        doc = next(d for d in self.docs + self.force_docs if d["id"] == args["id"])
         shutil.copyfile(args["file"], doc["path"])
         return {"ok": True, "finish_error": None}
 
@@ -85,10 +88,10 @@ def test_scan_wird_ersetzt_und_original_angehaengt(env, rng, monkeypatch, capsys
     monkeypatch.setattr(backlog, "db", fake)
 
     assert backlog.run() == 0
-    assert fake.commands() == ["list", "replace"]  # replace entfernt das Tag selbst
-    args = fake.calls[1][1]
+    assert fake.commands() == ["list", "list", "replace"]  # replace entfernt das Tag selbst
+    args = fake.calls[2][1]
     assert args["checksum"] == hashlib.sha256(original).hexdigest()
-    assert args["pages"] == 1 and args["tag"] == 9
+    assert args["pages"] == 1 and args["tags"] == [9]
     assert len(path.read_bytes()) < len(original)  # gespeicherte Datei ist jetzt die komprimierte
     doc = server.docs[7]
     kept = [v for v in doc["versions"] if v["version_label"] == originals.VERSION_LABEL]
@@ -108,7 +111,7 @@ def test_digitale_pdf_verliert_nur_das_tag(env, monkeypatch):
     monkeypatch.setattr(backlog, "db", fake)
 
     assert backlog.run() == 0
-    assert fake.commands() == ["list", "untag"]
+    assert fake.commands() == ["list", "list", "untag"]
     assert path.read_bytes() == before
     assert server.docs[8]["notes"] == []  # wie beim Einlesen: Notiz für Unverändertes nur mit MRC_NOTE_UNCHANGED
     assert not list((tmp_path / "originals").glob("*.pdf"))
@@ -126,7 +129,7 @@ def test_versionen_und_bilder_bleiben_unveraendert(env, rng, monkeypatch, capsys
     monkeypatch.setattr(backlog, "compress", lambda *a: pytest.fail("darf nicht komprimiert werden"))
 
     assert backlog.run() == 0
-    assert fake.commands() == ["list", "untag"]
+    assert fake.commands() == ["list", "list", "untag"]
     assert path.read_bytes() == before
     assert reason in server.docs[9]["notes"][0]["note"]
     assert reason in capsys.readouterr().out
@@ -140,7 +143,7 @@ def test_abgelehnt_gibt_ablage_frei_und_behaelt_tag(env, rng, monkeypatch, capsy
     monkeypatch.setattr(backlog, "db", fake)
 
     assert backlog.run() == 0
-    assert fake.commands() == ["list", "replace"]  # kein untag: nächster Lauf versucht es erneut
+    assert fake.commands() == ["list", "list", "replace"]  # kein untag: nächster Lauf versucht es erneut
     assert path.read_bytes() == before
     assert not list((tmp_path / "originals").glob("*"))  # Ablage zurückgenommen
     assert not list((tmp_path / "notes").glob("*.json"))
@@ -172,7 +175,7 @@ def test_geaenderte_datei_wird_nicht_komprimiert(env, rng, monkeypatch):
     monkeypatch.setattr(backlog, "db", fake)
     monkeypatch.setattr(backlog, "compress", lambda *a: pytest.fail("darf nicht komprimiert werden"))
     assert backlog.run() == 0
-    assert fake.commands() == ["list"]
+    assert fake.commands() == ["list", "list"]
 
 
 def test_ohne_token_wird_nichts_geaendert(env, monkeypatch, capsys):
@@ -211,3 +214,31 @@ def test_aufraeumen_findet_dokument_ohne_paperless_aufgabe(env, rng, monkeypatch
 
     originals.cleanup(originals.Api.from_env())
     assert any(v["version_label"] == originals.VERSION_LABEL for v in server.docs[7]["versions"])
+
+
+def test_force_tag_rendert_jede_seite(env, rng, monkeypatch, capsys):
+    """„MRC: force“: in Streifen zerlegter Scan wird erzwungen komprimiert; mit beiden Tags werden beide entfernt."""
+    from test_force import striped_scan
+    tmp_path, server = env
+    plain = striped_scan(tmp_path / "ohne.pdf", rng)
+    forced = striped_scan(tmp_path / "mit.pdf", rng)
+    plain_before, forced_before = plain.read_bytes(), forced.read_bytes()
+    both = stored_doc(tmp_path, server, 12, forced)
+    fake = FakeDb([stored_doc(tmp_path, server, 11, plain), both], force_docs=[both])
+    monkeypatch.setattr(backlog, "db", fake)
+
+    assert backlog.run() == 0
+    assert plain.read_bytes() == plain_before  # ohne Force: keine Scan-Seite erkannt
+    assert len(forced.read_bytes()) < len(forced_before) / 3
+    calls = {args["id"]: (command, args["tags"]) for command, args in fake.calls if command != "list"}
+    assert calls == {11: ("untag", [9]), 12: ("replace", [9, 10])}
+    out = capsys.readouterr().out
+    assert "1 document(s) tagged “MRC: force”" in out and "rendered as scans (MRC_FORCE)" in out
+
+
+def test_force_tag_namen(monkeypatch):
+    monkeypatch.setenv("MRC_LANGUAGE", "de")
+    monkeypatch.delenv("MRC_BACKLOG_FORCE_TAG", raising=False)
+    assert backlog.tag_names(None, force=True) == (["MRC: force", "MRC: erzwingen"], "MRC: erzwingen")
+    monkeypatch.setenv("MRC_BACKLOG_FORCE_TAG", "Neu rendern")
+    assert backlog.tag_names(None, force=True) == (["Neu rendern"], "Neu rendern")

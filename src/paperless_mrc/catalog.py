@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-REVISION = 4  # erhöhen, sobald eine Option hinzukommt (since der neuen Option = REVISION)
+REVISION = 5  # erhöhen, sobald eine Option hinzukommt (since der neuen Option = REVISION)
 
 
 @dataclass(frozen=True)
@@ -254,6 +254,17 @@ OPTIONS: list[Option] = [
                  "Leer = „MRC: komprimieren“ oder „MRC: compress“ (je nachdem, welches es gibt; ein neues folgt "
                  "der Sprache des Felds „Original (MRC)“). Fehlt es, wird es angelegt; es wird nie automatisch "
                  "zugewiesen.")),
+    Option("MRC_BACKLOG_FORCE_TAG", "advanced", "text", "", requires="MRC_BACKLOG", group=BACKLOG, since=5,
+           title=("Tag that marks documents to compress with force", "Tag für erzwungenes Komprimieren"),
+           help=("Documents with this tag are compressed with every page rendered and treated like a scan "
+                 "(MRC_FORCE), also digital pages and scans the detection does not recognize, e.g. copier PDFs split "
+                 "into layers. Used only if the result is smaller. Empty = “MRC: force” or “MRC: erzwingen” "
+                 "(whichever exists; a new one follows the language of the field “Original (MRC)”).",
+                 "Dokumente mit diesem Tag werden komprimiert, wobei jede Seite gerendert und wie ein Scan behandelt "
+                 "wird (MRC_FORCE), auch digitale Seiten und Scans, die die Erkennung nicht findet, z. B. vom Kopierer "
+                 "in Ebenen zerlegte PDFs. Übernommen nur, wenn das Ergebnis kleiner ist. Leer = „MRC: erzwingen“ "
+                 "oder „MRC: force“ (je nachdem, welches es gibt; ein neues folgt der Sprache des Felds "
+                 "„Original (MRC)“).")),
     Option("MRC_API_URL", "advanced", "text", "", requires=NEEDS_API, group=API,
            title=("Paperless API address", "Adresse der Paperless-API"),
            help=("Empty = http://localhost:<PAPERLESS_PORT or 8000>. Only needed if Paperless runs elsewhere or "
@@ -282,8 +293,8 @@ def requirements(option: Option) -> tuple[str, ...]:
         return ()
     return (option.requires,) if isinstance(option.requires, str) else tuple(option.requires)
 
-# Gelesen, aber keine Einstellung für den Assistenten (von Paperless gesetzt, intern bzw. nur für die Mac-App:
-# MRC_FORCE würde auf dem Server jede digitale PDF rastern)
+# Gelesen, aber keine Einstellung für den Assistenten (von Paperless gesetzt, intern bzw. für die Mac-App:
+# MRC_FORCE würde auf dem Server jede digitale PDF rastern; dort nur per Tag, MRC_BACKLOG_FORCE_TAG)
 NOT_SETTINGS = {"DOCUMENT_ID", "DOCUMENT_WORKING_PATH", "TASK_ID", "PAPERLESS_TASK_WORKERS", "PAPERLESS_PORT",
                 "PAPERLESS_THREADS_PER_WORKER", "MRC_PAPERLESS_CONF", "MRC_ORIGINALS_DIR", "MRC_NOTES_DIR",
                 "MRC_FORCE", "MRC_PROGRESS"}
