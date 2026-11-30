@@ -173,7 +173,8 @@ komprimieren:
 
 1. Im Installer einschalten (*Vorhandene Dokumente per Tag komprimieren*: ja) oder `MRC_BACKLOG=true` setzen und den
    Installer erneut ausführen. Dann läuft alle 15 Minuten ein Timer (`paperless-mrc-backlog`); beim ersten Lauf legt er
-   das Tag **MRC: komprimieren** an (**MRC: compress**, wenn das Feld *Original (MRC)* englisch beschriftet ist).
+   die Tags **MRC: komprimieren** und **MRC: erzwingen** an (**MRC: compress** und **MRC: force**, wenn das Feld
+   *Original (MRC)* englisch beschriftet ist).
 2. Dokumenten dieses Tag geben, einzeln oder per Massenbearbeitung. Alle Dokumente zu markieren ist kein Problem:
    Digitale PDFs und Fotos bleiben, wie sie sind.
 3. Der nächste Lauf verarbeitet jedes Dokument wie einen neuen Upload, mit denselben Einstellungen und Prüfungen.
@@ -183,6 +184,12 @@ komprimieren:
 4. Ist das [Aufbewahren des Originals](#optional-original-bis-zur-prüfung-aufbewahren) eingeschaltet, wird das
    Original als Version *Original* angehängt und das Feld *Original (MRC)* auf *Löschen nach 30 Tagen* gesetzt, wie bei
    neuen Dokumenten. Mit eingeschalteter Notiz bekommt das Dokument eine Notiz.
+
+**MRC: erzwingen** statt *MRC: komprimieren* rendert jede Seite und behandelt sie wie einen Scan (`MRC_FORCE`), auch
+digitale Seiten und Scans, die die Erkennung nicht findet, z. B. vom Kopierer in Ebenen zerlegte PDFs, die mit
+*MRC: komprimieren* unverändert bleiben („keine gescannten Seiten“). Übernommen wird das Ergebnis nur, wenn es kleiner
+ist. Für einzelne Dokumente gedacht: Text auf digitalen Seiten wird zum Bild mit OCR-Textebene, Links auf diesen Seiten
+gehen verloren. Ein Dokument mit beiden Tags wird erzwungen komprimiert; beide Tags werden entfernt.
 
 Einen Lauf sofort starten: `systemctl start paperless-mrc-backlog`; mitlesen:
 `journalctl -u paperless-mrc-backlog -f`.
@@ -259,7 +266,7 @@ ungültiger Wert (keine Zahl) wird durch den Standard ersetzt und im Log gemelde
 | `MRC_POPPLER_CHECK` | `true` | | Ergebnis zusätzlich mit Poppler (`pdftoppm`) darstellen und bei Fehlern verwerfen |
 | `MRC_LANGUAGE` | `en` | | Sprache der Log-Meldungen: `en` oder `de` |
 | `MRC_TIMING` | `false` | | Dauer jedes Schritts je Seite ins Log schreiben |
-| `MRC_FORCE` | `false` | | Jede Seite rendern und wie einen Scan behandeln, auch digitale Seiten und Scans, die die Erkennung nicht findet (z. B. vom Kopierer in Ebenen zerlegte PDFs oder von einem Druckertreiber in Streifen geschnittene Bilder). Übernommen wird das Ergebnis nur, wenn es kleiner ist. Für die Mac-App gedacht: Auf dem Server würde jede digitale PDF zum Bild, Links auf solchen Seiten gehen verloren |
+| `MRC_FORCE` | `false` | | Jede Seite rendern und wie einen Scan behandeln, auch digitale Seiten und Scans, die die Erkennung nicht findet (z. B. vom Kopierer in Ebenen zerlegte PDFs oder von einem Druckertreiber in Streifen geschnittene Bilder). Übernommen wird das Ergebnis nur, wenn es kleiner ist. Für die Mac-App gedacht: Auf dem Server würde jede digitale PDF zum Bild, Links auf solchen Seiten gehen verloren; dort für einzelne Dokumente das Tag *MRC: erzwingen* nutzen |
 | **Notiz am Dokument** | | | |
 | `MRC_NOTE` | `true` | | Notiz anlegen, was an der Datei gemacht wurde (braucht `MRC_API_TOKEN`) |
 | `MRC_NOTE_UNCHANGED` | `false` | | Auch bei unverändert gelassenen Dokumenten eine Notiz mit dem Grund anlegen |
@@ -273,6 +280,7 @@ ungültiger Wert (keine Zahl) wird durch den Standard ersetzt und im Log gemelde
 | **Vorhandene Dokumente (optional)** | | | |
 | `MRC_BACKLOG` | `false` | | Dokumente mit Tag *MRC: komprimieren* nachträglich komprimieren (siehe oben) |
 | `MRC_BACKLOG_TAG` | – | | Name dieses Tags; leer = *MRC: komprimieren* oder *MRC: compress* |
+| `MRC_BACKLOG_FORCE_TAG` | – | | Name des Tags für Komprimieren mit `MRC_FORCE` (siehe oben); leer = *MRC: erzwingen* oder *MRC: force* |
 
 Bewusst **nicht** einstellbar: Digital signierte PDFs bleiben unverändert (die Signatur würde sonst ungültig), und das
 Original wird nur ersetzt, wenn das Ergebnis die Prüfung bestanden hat und kleiner ist.

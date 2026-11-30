@@ -300,7 +300,7 @@ class Settings:
     vector_pages: bool = True  # in Vektorgrafik umgewandelte Scans rastern und komprimieren
     vector_min_items: int = 1000  # ab so vielen Vektorelementen (ohne Bild und Text) gilt eine Seite als solcher Scan
     vector_dpi: int = 300  # Rasterauflösung für diese Seiten
-    force: bool = False  # alle übrigen Seiten rendern und wie Scans behandeln (für die Mac-App gedacht)
+    force: bool = False  # alle übrigen Seiten rendern und wie Scans behandeln (Mac-App; Server nur per Force-Tag)
     progress: bool = False  # Fortschrittszeilen ausgeben (Mac-App)
     mixed_pdfs: bool = True  # PDFs mit nicht gescannten Seiten bearbeiten (diese Seiten bleiben unverändert)
     keep_text_layer: bool = True  # vorhandene Textebene übernehmen statt neu erkennen

@@ -102,7 +102,7 @@ def test_datei_wird_in_paperless_ersetzt(paperless, rng):
     docs = backlog.db("list", names=list(backlog.TAGS), create=backlog.TAGS[0])["documents"]
     assert [d["id"] for d in docs] == [created["id"]] and docs[0]["archive"]
 
-    assert backlog.process_document(docs[0], tag["id"], mrc.Settings.from_env()) == "compressed"
+    assert backlog.process_document(docs[0], [tag["id"]], mrc.Settings.from_env()) == "compressed"
 
     state = django(STATE, str(created["id"]))
     assert state["checksum"] == state["file_checksum"]  # Datenbank passt zur Datei
@@ -120,6 +120,6 @@ def test_datei_wird_in_paperless_ersetzt(paperless, rng):
     django("from documents.models import Document; Document.objects.get(pk=int(sys.argv[1])).tags.add(int(sys.argv[2]));"
            "print('RESULT {}')", str(created["id"]), str(tag["id"]))
     again = backlog.db("list", names=list(backlog.TAGS), create=backlog.TAGS[0])["documents"]
-    assert backlog.process_document(again[0], tag["id"], mrc.Settings.from_env()) == "unchanged"
+    assert backlog.process_document(again[0], [tag["id"]], mrc.Settings.from_env()) == "unchanged"
     assert django(STATE, str(created["id"]))["checksum"] == state["checksum"]
     assert not list((paperless / "originals").glob("*"))

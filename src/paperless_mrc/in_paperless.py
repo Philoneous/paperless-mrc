@@ -14,8 +14,8 @@ eigene Funktion.
 
 Befehle:
   list     {"names": [...], "create": name}  Tag suchen (sonst anlegen), Dokumente mit diesem Tag
-  replace  {"id", "checksum", "file", "pages", "tag"}  Datei ersetzen, Tag entfernen, Inhalt neu erzeugen
-  untag    {"id", "tag"}  nur Tag entfernen (Dokument blieb unverändert)
+  replace  {"id", "checksum", "file", "pages", "tags"}  Datei ersetzen, Tags entfernen, Inhalt neu erzeugen
+  untag    {"id", "tags"}  nur Tags entfernen (Dokument blieb unverändert)
 """
 
 import json
@@ -64,11 +64,11 @@ def cmd_list(args: dict) -> dict:
     return {"tag": {"id": tag.pk, "name": tag.name}, "documents": docs}
 
 
-def remove_tag(doc_id: int, tag_id: int) -> None:
+def remove_tags(doc_id: int, tag_ids: list[int]) -> None:
     from documents.models import Document
 
     # m2m-Änderung: Paperless benennt die Datei bei Bedarf selbst um (Dateiname mit Tags)
-    Document.objects.get(pk=doc_id).tags.remove(tag_id)
+    Document.objects.get(pk=doc_id).tags.remove(*tag_ids)
 
 
 def refresh_index(doc_id: int) -> None:
@@ -81,7 +81,7 @@ def refresh_index(doc_id: int) -> None:
 
 
 def cmd_untag(args: dict) -> dict:
-    remove_tag(args["id"], args["tag"])
+    remove_tags(args["id"], args["tags"])
     refresh_index(args["id"])
     return {}
 
@@ -132,7 +132,7 @@ def cmd_replace(args: dict) -> dict:
     try:
         if archive is not None:
             archive.unlink(missing_ok=True)  # Archivdatei-Erzeugung „never“: die alte Archivdatei zeigt das Original
-        remove_tag(doc_id, args["tag"])
+        remove_tags(doc_id, args["tags"])
         # Inhalt, Vorschaubild, Barcodes, Suchindex, Caches wie „Erneut verarbeiten“ in Paperless
         update_document_content_maybe_archive_file(doc_id)
     except Exception as exc:
