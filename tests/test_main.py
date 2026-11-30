@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pikepdf
@@ -652,3 +653,17 @@ def test_laeuft_ohne_fitz_modul(tmp_path, rng, monkeypatch):
     mrc.process(path, SETTINGS)
     assert path.stat().st_size < size_before / 3
     assert "Zauberwort4711" in text_of(path)
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_fortschritt_je_seite(tmp_path, rng, capsys, jobs):
+    """MRC_PROGRESS (Mac-App): eine Zeile vor dem Kodieren und je fertiger Seite, ohne die Option keine."""
+    path = write_scan_pdf(tmp_path / "drei.pdf", [letter_page(rng), letter_page(rng), letter_page(rng)])
+    mrc.process(path, replace(SETTINGS, jobs=jobs, progress=True))
+    lines = [json.loads(line.split(": ", 1)[1]) for line in capsys.readouterr().out.splitlines()
+             if line.startswith("paperless-mrc-progress: ")]
+    assert lines == [{"done": n, "total": 3} for n in range(4)]
+
+    path = write_scan_pdf(tmp_path / "ohne.pdf", [letter_page(rng)])
+    mrc.process(path, replace(SETTINGS, jobs=jobs))
+    assert "paperless-mrc-progress" not in capsys.readouterr().out

@@ -32,7 +32,7 @@ import multiprocessing
 import tempfile
 import time
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -196,6 +196,12 @@ def report(name: str, status: str, reason: str, **data) -> None:
     print(f"paperless-mrc-result: {line}", flush=True)
 
 
+def progress(settings: "Settings", done: int, total: int) -> None:
+    """Maschinenlesbarer Fortschritt je fertiger Seite (MRC_PROGRESS, setzt die Mac-App für ihren Balken)."""
+    if settings.progress:
+        print(f"paperless-mrc-progress: {json.dumps({'done': done, 'total': total})}", flush=True)
+
+
 # Gültige Bereiche (Minimum, Maximum) der Zahleneinstellungen. Werte außerhalb werden auf den Bereich begrenzt,
 # ungültige (kein Zahlwert) durch den Standard ersetzt. Dieselben Bereiche nutzt die Mac-App.
 RANGES: dict[str, tuple[float, float]] = {
@@ -295,6 +301,7 @@ class Settings:
     vector_min_items: int = 1000  # ab so vielen Vektorelementen (ohne Bild und Text) gilt eine Seite als solcher Scan
     vector_dpi: int = 300  # Rasterauflösung für diese Seiten
     force: bool = False  # alle übrigen Seiten rendern und wie Scans behandeln (für die Mac-App gedacht)
+    progress: bool = False  # Fortschrittszeilen ausgeben (Mac-App)
     mixed_pdfs: bool = True  # PDFs mit nicht gescannten Seiten bearbeiten (diese Seiten bleiben unverändert)
     keep_text_layer: bool = True  # vorhandene Textebene übernehmen statt neu erkennen
     rotate_check: bool = True  # unsichere Drehung per Texterkennung in beiden Lagen entscheiden
@@ -339,6 +346,7 @@ class Settings:
             vector_min_items=_env_num("MRC_VECTOR_MIN_ITEMS", 1000, int),
             vector_dpi=_env_num("MRC_VECTOR_DPI", 300, int),
             force=_env_bool("MRC_FORCE", False),
+            progress=_env_bool("MRC_PROGRESS", False),
             mixed_pdfs=_env_bool("MRC_MIXED_PDFS", True),
             keep_text_layer=_env_bool("MRC_KEEP_TEXT_LAYER", True),
             rotate_check=_env_bool("MRC_ROTATE_CHECK", True),
@@ -500,14 +508,22 @@ def image_scale(page: pymupdf.Page) -> float:
     return min(scale, 25000 / page.rect.width, 25000 / page.rect.height)
 
 
-def pmap(fn, args: list[tuple], jobs: int) -> list:
-    """fn(*a) für alle a, bei jobs > 1 in getrennten Prozessen; Reihenfolge bleibt erhalten."""
+def pmap(fn, args: list[tuple], jobs: int, done: Callable[[], None] = lambda: None) -> list:
+    """fn(*a) für alle a, bei jobs > 1 in getrennten Prozessen; Reihenfolge bleibt erhalten. done() nach jedem
+    fertigen Aufruf (Fortschritt)."""
     if jobs <= 1 or len(args) <= 1:
-        return [fn(*a) for a in args]
+        results = []
+        for a in args:
+            results.append(fn(*a))
+            done()
+        return results
     os.environ.setdefault("OMP_THREAD_LIMIT", "1")  # Tesseract nicht zusätzlich mehrfädig
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=min(jobs, len(args)), mp_context=ctx) as pool:
-        return list(pool.map(fn, *zip(*args)))
+        futures = [pool.submit(fn, *a) for a in args]
+        for _ in as_completed(futures):
+            done()
+        return [future.result() for future in futures]
 
 
 # ----------------------------------------------------------------------------- OCR-Hilfen
@@ -723,7 +739,14 @@ def build(src: Path, encode: list[int], blank: list[int], settings: Settings, wo
         args = [(d / "in.pdf", d, settings, t("page", n=index + 1),
                  settings.vector_dpi if index in vectors else forced.get(index), index in doubtful)
                 for d, index in zip(page_dirs, encode)]
-        encoded = pmap(encode_page, args, settings.jobs)
+        finished = [0]
+
+        def page_done() -> None:
+            finished[0] += 1
+            progress(settings, finished[0], len(args))
+
+        progress(settings, 0, len(args))
+        encoded = pmap(encode_page, args, settings.jobs, page_done)
         results = [(path is not None, had_text, info) for path, had_text, info in encoded]
         if not any(coded for coded, _, _ in results):
             return None, results
