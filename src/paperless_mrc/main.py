@@ -744,7 +744,11 @@ def build(src: Path, encode: list[int], blank: list[int], settings: Settings, wo
         for index in sorted(blank, reverse=True):
             del pdf.pages[index]
         out = work / "result.pdf"
-        pdf.save(out, compress_streams=True, object_stream_mode=pikepdf.ObjectStreamMode.generate)
+        # fix_metadata_version=False: sonst schreibt pikepdf beim Speichern die PDF-Version in vorhandene
+        # XMP-Metadaten (Kopierer/Scanner schreiben sie) und braucht dafür lxml; fehlt es (Mac-App) oder sind die
+        # Metadaten fehlerhaft, scheitert das Speichern („While trying to update XMP metadata“). XMP bleibt unverändert.
+        pdf.save(out, compress_streams=True, object_stream_mode=pikepdf.ObjectStreamMode.generate,
+                 fix_metadata_version=False)
     return out, results
 
 

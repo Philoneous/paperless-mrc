@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pikepdf
@@ -610,6 +612,32 @@ def test_run_meldet_fehler_wie_subprocess(tmp_path):
         mrc.run("sh", "-c", "echo kaputt >&2; exit 3")
     assert err.value.returncode == 3 and "kaputt" in err.value.stderr
     assert mrc.run("sh", "-c", "echo ok").stdout == "ok\n"
+
+
+def test_xmp_metadaten_ohne_lxml(tmp_path, rng, monkeypatch):
+    """Scanner schreiben XMP-Metadaten; pikepdf braucht lxml, um sie beim Speichern anzupassen. Die Mac-App liefert
+    lxml nicht mit (Mac-App 1.2.0–1.3.0: jede solche PDF scheiterte). Simuliert: `import lxml` scheitert."""
+    blocker = tmp_path / "block"
+    (blocker / "lxml").mkdir(parents=True)
+    (blocker / "lxml" / "__init__.py").write_text('raise ImportError("lxml entfernt (Test)")\n')
+    monkeypatch.setenv("PYTHONPATH", f"{blocker}{os.pathsep}{os.environ.get('PYTHONPATH', '')}")
+    path = write_scan_pdf(tmp_path / "kopierer.pdf", [letter_page(rng)])
+    with pymupdf.open(path) as doc:
+        doc.set_xml_metadata('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF '
+                             'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" '
+                             'xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Producer>Adobe PSL 1.3e for Canon'
+                             '</pdf:Producer><pdf:PDFVersion>1.4</pdf:PDFVersion></rdf:Description></rdf:RDF>'
+                             '</x:xmpmeta>')
+        doc.save(tmp_path / "mit_xmp.pdf")
+    path = tmp_path / "mit_xmp.pdf"
+    size_before = path.stat().st_size
+    script = "import sys, lxml"  # Gegenprobe: der Block greift im Unterprozess
+    assert subprocess.run([sys.executable, "-c", script], capture_output=True).returncode != 0
+    proc = subprocess.run([sys.executable, "-m", "paperless_mrc.main"], capture_output=True, text=True,
+                          env={**os.environ, "DOCUMENT_WORKING_PATH": str(path), "PAPERLESS_OCR_LANGUAGE": "deu"})
+    assert path.stat().st_size < size_before / 3, proc.stdout + proc.stderr
+    with pymupdf.open(path) as doc:
+        assert "Adobe PSL 1.3e for Canon" in doc.get_xml_metadata()  # XMP bleibt erhalten
 
 
 def test_laeuft_ohne_fitz_modul(tmp_path, rng, monkeypatch):
