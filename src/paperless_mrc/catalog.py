@@ -286,4 +286,4 @@ def requirements(option: Option) -> tuple[str, ...]:
 # MRC_FORCE würde auf dem Server jede digitale PDF rastern)
 NOT_SETTINGS = {"DOCUMENT_ID", "DOCUMENT_WORKING_PATH", "TASK_ID", "PAPERLESS_TASK_WORKERS", "PAPERLESS_PORT",
                 "PAPERLESS_THREADS_PER_WORKER", "MRC_PAPERLESS_CONF", "MRC_ORIGINALS_DIR", "MRC_NOTES_DIR",
-                "MRC_FORCE"}
+                "MRC_FORCE", "MRC_PROGRESS"}
